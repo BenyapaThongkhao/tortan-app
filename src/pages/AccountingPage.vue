@@ -1,180 +1,451 @@
 <template>
-  <q-page class="q-pa-md bg-grey-1">
-    <!-- ส่วนหัวและตัวกรองหลัก -->
-    <q-card flat bordered class="q-mb-md">
-      <q-card-section class="row items-center justify-between q-pb-sm">
-        <div>
-          <div class="text-h6 text-weight-bold">หน้าฝ่ายบัญชี — สรุปงานและวันทำงาน</div>
-          <div class="text-caption text-grey-7">
-            เลือกเดือนและชื่อคนขับรถ/พนักงานเพื่อดูรายการและนับจำนวนวันทำงานอัตโนมัติ
+  <q-layout view="lHh Lpr lFf">
+    <q-page-container>
+      <q-page class="q-pa-sm q-pa-md-md bg-grey-1">
+        <div class="q-mx-auto" style="max-width: 960px;">
+          <!-- แถบสลับ 2 หน้าหลักด้านบน (คล้ายแถบงานกลางวัน / งานกลางคืน) -->
+          <q-card flat bordered class="q-mb-md bg-white clean-card">
+            <q-card-section class="q-pa-xs">
+              <div class="row q-col-gutter-xs">
+                <div class="col-6">
+                  <q-btn
+                    class="full-width mode-btn text-weight-bold"
+                    :unelevated="activeTab === 'accounting'"
+                    :flat="activeTab !== 'accounting'"
+                    :color="activeTab === 'accounting' ? 'primary' : 'grey-8'"
+                    icon="assessment"
+                    label="บัญชี"
+                    @click="activeTab = 'accounting'"
+                  />
+                </div>
+                <div class="col-6">
+                  <q-btn
+                    class="full-width mode-btn text-weight-bold"
+                    :unelevated="activeTab === 'search'"
+                    :flat="activeTab !== 'search'"
+                    :color="activeTab === 'search' ? 'teal-8' : 'grey-8'"
+                    icon="search"
+                    label="ค้นหางาน"
+                    @click="activeTab = 'search'"
+                  />
+                </div>
+              </div>
+            </q-card-section>
+          </q-card>
+
+          <!-- ==================== หน้า 1: บัญชี ==================== -->
+          <div v-if="activeTab === 'accounting'">
+            <!-- ส่วนหัวและตัวกรอง -->
+            <q-card flat bordered class="q-mb-md bg-white clean-card">
+              <q-card-section class="q-py-md">
+                <div class="row items-center justify-between q-gutter-xs">
+                  <div>
+                    <div class="text-h6 text-weight-bold text-primary">
+                      สรุปจำนวนงานรายเดือน
+                    </div>
+                    <div class="text-caption text-grey-6">
+                      เลือกเดือนและรายชื่อเพื่อดูจำนวนงานและรายละเอียด
+                    </div>
+                  </div>
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    color="primary"
+                    icon="refresh"
+                    :loading="loading"
+                    @click="fetchSheetData"
+                  >
+                    <q-tooltip>รีเฟรชข้อมูล</q-tooltip>
+                  </q-btn>
+                </div>
+              </q-card-section>
+
+              <q-separator class="bg-grey-2" />
+
+              <q-card-section class="row q-col-gutter-sm q-py-md">
+                <div class="col-12 col-sm-4">
+                  <q-select
+                    v-model="selectedSheet"
+                    :options="monthOptions"
+                    label="เลือกเดือน"
+                    color="primary"
+                    outlined
+                    dense
+                    @update:model-value="fetchSheetData"
+                  />
+                </div>
+
+                <div class="col-12 col-sm-4">
+                  <q-select
+                    v-model="selectedStaff"
+                    :options="staffOptions"
+                    label="คนขับรถ / พนักงาน"
+                    color="primary"
+                    outlined
+                    dense
+                    clearable
+                    use-input
+                    input-debounce="0"
+                    @filter="filterStaff"
+                  />
+                </div>
+
+                <div class="col-12 col-sm-4">
+                  <q-select
+                    v-model="selectedPayment"
+                    :options="paymentOptions"
+                    label="การชำระเงิน"
+                    color="teal-8"
+                    outlined
+                    dense
+                    clearable
+                  />
+                </div>
+              </q-card-section>
+            </q-card>
+
+            <!-- สรุปจำนวนงานและจำนวนวัน -->
+            <div class="row q-col-gutter-sm q-mb-md">
+              <div class="col-6">
+                <q-card flat bordered class="bg-white clean-card accent-blue full-height">
+                  <q-card-section class="q-py-md">
+                    <div class="text-caption text-weight-medium text-primary">
+                      จำนวนงานทั้งหมด
+                    </div>
+                    <div class="text-h4 text-weight-bold text-primary q-mt-xs">
+                      {{ jobCount }} <span class="text-body2 text-weight-medium text-grey-7">งาน</span>
+                    </div>
+                    <div class="text-caption text-grey-7 q-mt-xs ellipsis">
+                      {{ selectedStaff ? `ผู้ทำ: ${selectedStaff}` : 'ทุกทีมงาน' }}
+                    </div>
+                  </q-card-section>
+                </q-card>
+              </div>
+
+              <div class="col-6">
+                <q-card flat bordered class="bg-white clean-card accent-teal full-height">
+                  <q-card-section class="q-py-md">
+                    <div class="text-caption text-weight-medium text-teal-8">
+                      วันที่ออกทำงาน
+                    </div>
+                    <div class="text-h4 text-weight-bold text-teal-8 q-mt-xs">
+                      {{ jobsByDateList.length }} <span class="text-body2 text-weight-medium text-grey-7">วัน</span>
+                    </div>
+                    <div class="text-caption text-grey-7 q-mt-xs ellipsis">
+                      {{ currentSheetTitle || '-' }}
+                    </div>
+                  </q-card-section>
+                </q-card>
+              </div>
+            </div>
+
+            <!-- รายละเอียดจำนวนงานรายวัน -->
+            <q-card flat bordered class="q-mb-md bg-white clean-card" v-if="jobsByDateList.length > 0">
+              <q-card-section class="q-py-sm q-px-md">
+                <div class="row items-center justify-between q-mb-xs">
+                  <div class="text-body2 text-grey-9">
+                    รวม <strong class="text-primary">{{ jobCount }} งาน</strong> ใน
+                    <strong class="text-teal-8">{{ jobsByDateList.length }} วัน</strong>
+                    <span class="text-grey-6">
+                      • เฉลี่ย {{ (jobCount / Math.max(jobsByDateList.length, 1)).toFixed(1) }} งาน/วัน
+                    </span>
+                  </div>
+                  <q-btn
+                    v-if="jobsByDateList.length > 7"
+                    flat
+                    dense
+                    no-caps
+                    color="primary"
+                    :label="showAllDays ? 'ย่อ' : 'ดูทั้งหมด'"
+                    @click="showAllDays = !showAllDays"
+                  />
+                </div>
+
+                <q-separator class="bg-grey-2 q-my-xs" />
+
+                <div class="q-gutter-y-xs">
+                  <div
+                    v-for="item in visibleDaysList"
+                    :key="item.date"
+                    class="row items-center justify-between q-py-xs q-px-sm bg-grey-1 rounded-borders text-body2"
+                  >
+                    <span class="text-grey-8">{{ formatShortThaiDate(item.date) }}</span>
+                    <span class="text-weight-bold text-primary">{{ item.count }} งาน</span>
+                  </div>
+                </div>
+              </q-card-section>
+            </q-card>
+
+            <!-- หัวข้อรายการงาน -->
+            <div class="row items-center justify-between q-mb-xs q-px-xs">
+              <div class="text-body2 text-weight-bold text-grey-9">
+                รายการงาน <span class="text-primary">({{ filteredRows.length }})</span>
+              </div>
+              <div class="text-caption text-grey-6" v-if="filteredRows.length > displayLimit">
+                แสดง {{ visibleRows.length }} / {{ filteredRows.length }}
+              </div>
+            </div>
+
+            <!-- สถานะกำลังโหลด -->
+            <div v-if="loading" class="q-pa-lg text-center bg-white clean-card q-mb-md">
+              <q-spinner color="primary" size="2em" />
+              <div class="text-caption text-grey-6 q-mt-sm">กำลังโหลดข้อมูล...</div>
+            </div>
+
+            <!-- การ์ดรายการงานแต่ละงาน -->
+            <div v-else-if="visibleRows.length > 0" class="q-gutter-sm">
+              <q-card
+                v-for="(row, idx) in visibleRows"
+                :key="row.__index"
+                flat
+                bordered
+                class="bg-white clean-card job-card"
+              >
+                <q-card-section class="q-py-sm q-px-md">
+                  <div class="row items-center justify-between q-mb-xs">
+                    <div class="text-caption text-weight-bold text-teal-8">
+                      #{{ idx + 1 }} • {{ formatDisplayDate(row['วันที่ทำงาน']) }}
+                    </div>
+                    <span
+                      class="text-caption text-weight-medium q-px-sm q-py-2xs rounded-borders"
+                      :class="getPaymentBadgeClass(row['การชำระเงิน'])"
+                    >
+                      {{ row['การชำระเงิน'] || 'ไม่ระบุ' }}
+                    </span>
+                  </div>
+
+                  <div class="text-subtitle1 text-weight-bold text-grey-9 q-mb-xs">
+                    {{ row['ชื่อลูกค้า/บริษัท'] || '-' }}
+                  </div>
+
+                  <div class="text-body2 text-grey-8 q-gutter-y-2xs">
+                    <div>
+                      <span class="text-grey-6">ทีมงาน:</span>
+                      <span class="text-weight-medium text-grey-9">{{ formatTeam(row) }}</span>
+                    </div>
+                    <div v-if="row['ประเภทบริการ']">
+                      <span class="text-grey-6">บริการ:</span>
+                      <span class="text-primary text-weight-medium">{{ row['ประเภทบริการ'] }}</span>
+                    </div>
+                    <div v-if="row['สถานที่']">
+                      <span class="text-grey-6">สถานที่:</span>
+                      {{ row['สถานที่'] }}
+                    </div>
+                    <div v-if="row['เบอร์โทร']">
+                      <span class="text-grey-6">โทร:</span>
+                      <a :href="`tel:${row['เบอร์โทร']}`" class="text-primary text-weight-medium">
+                        {{ row['เบอร์โทร'] }}
+                      </a>
+                    </div>
+                    <div v-if="row['หมายเหตุ']">
+                      <span class="text-grey-6">หมายเหตุ:</span>
+                      {{ row['หมายเหตุ'] }}
+                    </div>
+                  </div>
+                </q-card-section>
+              </q-card>
+
+              <div class="text-center q-pt-sm q-pb-md" v-if="filteredRows.length > displayLimit">
+                <q-btn
+                  outline
+                  no-caps
+                  color="primary"
+                  :label="`แสดงเพิ่ม (${filteredRows.length - displayLimit} รายการ)`"
+                  @click="displayLimit += 30"
+                />
+              </div>
+            </div>
+
+            <q-card v-else flat bordered class="bg-white clean-card q-pa-lg text-center">
+              <div class="text-body2 text-grey-6">ไม่พบรายการงานตามตัวกรองที่เลือก</div>
+            </q-card>
+          </div>
+
+          <!-- ==================== หน้า 2: ค้นหางาน ==================== -->
+          <div v-else>
+            <q-card flat bordered class="q-mb-md bg-white clean-card accent-teal">
+              <q-card-section class="q-py-md">
+                <div class="row items-center justify-between q-gutter-xs q-mb-sm">
+                  <div>
+                    <div class="text-h6 text-weight-bold text-teal-8">
+                      ค้นหางานและสถานที่ทำงาน
+                    </div>
+                    <div class="text-caption text-grey-6">
+                      พิมพ์ชื่องาน ประเภทบริการ สถานที่ หรือชื่อลูกค้าเพื่อดึงข้อมูลขึ้นมาดู
+                    </div>
+                  </div>
+                  <q-btn
+                    flat
+                    dense
+                    round
+                    color="teal-8"
+                    icon="refresh"
+                    :loading="loading"
+                    @click="fetchSheetData"
+                  >
+                    <q-tooltip>รีเฟรชข้อมูล</q-tooltip>
+                  </q-btn>
+                </div>
+
+                <div class="row q-col-gutter-sm">
+                  <div class="col-12 col-sm-7">
+                    <q-input
+                      v-model="searchKeyword"
+                      label="พิมพ์ชื่องาน หรือ สถานที่ทำงาน..."
+                      placeholder="เช่น ท่อตัน, ล้างท่อ, ป่าตอง, กะทู้, โรงแรม..."
+                      color="teal-8"
+                      outlined
+                      dense
+                      clearable
+                    >
+                      <template v-slot:prepend>
+                        <q-icon name="search" color="teal-8" />
+                      </template>
+                    </q-input>
+                  </div>
+
+                  <div class="col-12 col-sm-5">
+                    <q-select
+                      v-model="selectedSheet"
+                      :options="monthOptions"
+                      label="เลือกเดือนที่ค้นหา"
+                      color="teal-8"
+                      outlined
+                      dense
+                      @update:model-value="fetchSheetData"
+                    />
+                  </div>
+                </div>
+              </q-card-section>
+            </q-card>
+
+            <!-- สรุปผลการค้นหา -->
+            <div class="row items-center justify-between q-mb-xs q-px-xs">
+              <div class="text-body2 text-weight-bold text-grey-9">
+                พบข้อมูล <span class="text-teal-8">{{ searchResults.length }}</span> รายการ
+                <span v-if="searchKeyword" class="text-caption text-grey-6">
+                  (คำค้นหา: "{{ searchKeyword }}")
+                </span>
+              </div>
+              <div class="text-caption text-grey-6" v-if="searchResults.length > searchDisplayLimit">
+                แสดง {{ visibleSearchResults.length }} / {{ searchResults.length }}
+              </div>
+            </div>
+
+            <!-- สถานะกำลังโหลด -->
+            <div v-if="loading" class="q-pa-lg text-center bg-white clean-card q-mb-md">
+              <q-spinner color="teal-8" size="2em" />
+              <div class="text-caption text-grey-6 q-mt-sm">กำลังค้นหาข้อมูล...</div>
+            </div>
+
+            <!-- การ์ดผลลัพธ์การค้นหา -->
+            <div v-else-if="visibleSearchResults.length > 0" class="q-gutter-sm">
+              <q-card
+                v-for="(row, idx) in visibleSearchResults"
+                :key="row.__index"
+                flat
+                bordered
+                class="bg-white clean-card search-card"
+              >
+                <q-card-section class="q-py-sm q-px-md">
+                  <div class="row items-center justify-between q-mb-xs">
+                    <div class="text-caption text-weight-bold text-teal-8">
+                      #{{ idx + 1 }} • {{ formatDisplayDate(row['วันที่ทำงาน']) }}
+                    </div>
+                    <span
+                      class="text-caption text-weight-medium q-px-sm q-py-2xs rounded-borders"
+                      :class="getPaymentBadgeClass(row['การชำระเงิน'])"
+                    >
+                      {{ row['การชำระเงิน'] || 'ไม่ระบุ' }}
+                    </span>
+                  </div>
+
+                  <div class="text-subtitle1 text-weight-bold text-grey-9 q-mb-xs">
+                    {{ row['ชื่อลูกค้า/บริษัท'] || '-' }}
+                  </div>
+
+                  <div class="text-body2 text-grey-8 q-gutter-y-2xs">
+                    <div v-if="row['ประเภทบริการ']">
+                      <span class="text-grey-6">ชื่องาน / บริการ:</span>
+                      <span class="text-teal-8 text-weight-bold">{{ row['ประเภทบริการ'] }}</span>
+                    </div>
+                    <div v-if="row['สถานที่']">
+                      <span class="text-grey-6">สถานที่ทำงาน:</span>
+                      <span class="text-weight-medium text-grey-9">{{ row['สถานที่'] }}</span>
+                    </div>
+                    <div>
+                      <span class="text-grey-6">ทีมงาน:</span>
+                      <span class="text-weight-medium text-grey-9">{{ formatTeam(row) }}</span>
+                    </div>
+                    <div v-if="row['เบอร์โทร']">
+                      <span class="text-grey-6">โทร:</span>
+                      <a :href="`tel:${row['เบอร์โทร']}`" class="text-primary text-weight-medium">
+                        {{ row['เบอร์โทร'] }}
+                      </a>
+                    </div>
+                    <div v-if="row['หมายเหตุ']">
+                      <span class="text-grey-6">หมายเหตุ:</span>
+                      {{ row['หมายเหตุ'] }}
+                    </div>
+                  </div>
+                </q-card-section>
+              </q-card>
+
+              <div class="text-center q-pt-sm q-pb-md" v-if="searchResults.length > searchDisplayLimit">
+                <q-btn
+                  outline
+                  no-caps
+                  color="teal-8"
+                  :label="`แสดงเพิ่ม (${searchResults.length - searchDisplayLimit} รายการ)`"
+                  @click="searchDisplayLimit += 30"
+                />
+              </div>
+            </div>
+
+            <q-card v-else flat bordered class="bg-white clean-card q-pa-lg text-center">
+              <div class="text-body2 text-grey-6">
+                {{
+                  searchKeyword
+                    ? `ไม่พบงานหรือสถานที่ที่ตรงกับ "${searchKeyword}"`
+                    : 'พิมพ์ชื่องานหรือสถานที่ทำงานในช่องด้านบนเพื่อค้นหา'
+                }}
+              </div>
+            </q-card>
           </div>
         </div>
-        <q-btn
-          color="primary"
-          icon="refresh"
-          label="รีเฟรชข้อมูล"
-          :loading="loading"
-          @click="fetchSheetData"
-        />
-      </q-card-section>
-
-      <q-separator />
-
-      <q-card-section class="row q-col-gutter-md">
-        <!-- เลือกเดือน (ชื่อแท็บใน Google Sheets) -->
-        <div class="col-12 col-sm-4">
-          <q-select
-            v-model="selectedSheet"
-            :options="monthOptions"
-            label="1. เลือกเดือน (แท็บชีท)"
-            outlined
-            dense
-            emit-value
-            map-options
-            @update:model-value="fetchSheetData"
-          />
-        </div>
-
-        <!-- เลือกคนขับรถ / พนักงาน -->
-        <div class="col-12 col-sm-4">
-          <q-select
-            v-model="selectedStaff"
-            :options="staffOptions"
-            label="2. เลือกคนขับรถ / พนักงาน (เช่น สมศรี)"
-            outlined
-            dense
-            clearable
-            use-input
-            input-debounce="0"
-            @filter="filterStaff"
-          />
-        </div>
-
-        <!-- เลือกช่องทางการชำระเงิน -->
-        <div class="col-12 col-sm-4">
-          <q-select
-            v-model="selectedPayment"
-            :options="paymentOptions"
-            label="3. กรองการชำระเงิน"
-            outlined
-            dense
-            clearable
-          />
-        </div>
-      </q-card-section>
-    </q-card>
-
-    <!-- การ์ดสรุปตัวเลขสำคัญ -->
-    <div class="row q-col-gutter-md q-mb-md">
-      <div class="col-12 col-sm-4">
-        <q-card flat bordered class="bg-blue-50">
-          <q-card-section>
-            <div class="text-subtitle2 text-blue-9">จำนวนวันทำงาน (ไม่ซ้ำวัน)</div>
-            <div class="text-h4 text-weight-bold text-blue-10 q-mt-xs">
-              {{ workingDaysCount }} <span class="text-subtitle1">วัน</span>
-            </div>
-            <div class="text-caption text-blue-8 q-mt-xs">
-              {{ selectedStaff ? `ผู้ที่เลือก: ${selectedStaff}` : 'นับจากทุกแถวในเดือนที่เลือก' }}
-            </div>
-          </q-card-section>
-        </q-card>
-      </div>
-
-      <div class="col-12 col-sm-4">
-        <q-card flat bordered class="bg-teal-50">
-          <q-card-section>
-            <div class="text-subtitle2 text-teal-9">จำนวนรายการงาน</div>
-            <div class="text-h4 text-weight-bold text-teal-10 q-mt-xs">
-              {{ filteredRows.length }} <span class="text-subtitle1">งาน</span>
-            </div>
-            <div class="text-caption text-teal-8 q-mt-xs">
-              แท็บที่กำลังดู: {{ currentSheetTitle || '-' }}
-            </div>
-          </q-card-section>
-        </q-card>
-      </div>
-
-      <div class="col-12 col-sm-4">
-        <q-card flat bordered class="bg-amber-50">
-          <q-card-section>
-            <div class="text-subtitle2 text-amber-9">ยอดรวมราคาที่กรองได้</div>
-            <div class="text-h4 text-weight-bold text-amber-10 q-mt-xs">
-              {{ formatCurrency(totalAmount) }} <span class="text-subtitle1">บาท</span>
-            </div>
-            <div class="text-caption text-amber-8 q-mt-xs">รวมเฉพาะรายการที่แสดงในตารางด้านล่าง</div>
-          </q-card-section>
-        </q-card>
-      </div>
-    </div>
-
-    <!-- รายการวันที่ลงงานแบบละเอียด -->
-    <q-card flat bordered class="q-mb-md" v-if="uniqueWorkDates.length > 0">
-      <q-card-section class="q-py-sm">
-        <div class="text-subtitle2 text-weight-bold q-mb-xs">
-          วันที่ลงงานที่นับได้ ({{ uniqueWorkDates.length }} วัน):
-        </div>
-        <div class="row q-gutter-xs">
-          <q-chip
-            v-for="d in uniqueWorkDates"
-            :key="d"
-            color="primary"
-            text-color="white"
-            dense
-            icon="event"
-          >
-            {{ d }}
-          </q-chip>
-        </div>
-      </q-card-section>
-    </q-card>
-
-    <!-- ตารางรายการงาน -->
-    <q-card flat bordered>
-      <q-table
-        :rows="filteredRows"
-        :columns="columns"
-        row-key="__index"
-        :loading="loading"
-        flat
-        bordered
-        :rows-per-page-options="[10, 25, 50, 0]"
-      >
-        <template v-slot:body-cell-ราคา="props">
-          <q-td :props="props" class="text-right text-weight-bold">
-            {{ formatCurrency(props.row['ราคา']) }}
-          </q-td>
-        </template>
-
-        <template v-slot:body-cell-การชำระเงิน="props">
-          <q-td :props="props">
-            <q-badge
-              :color="getPaymentColor(props.row['การชำระเงิน'])"
-              :label="props.row['การชำระเงิน'] || 'ไม่ระบุ'"
-            />
-          </q-td>
-        </template>
-      </q-table>
-    </q-card>
-  </q-page>
+      </q-page>
+    </q-page-container>
+  </q-layout>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useQuasar } from 'quasar'
 
 const $q = useQuasar()
 
-// เปลี่ยนเป็น URL Web App (/exec) ของ Google Apps Script ที่ Deploy แล้ว
-const GAS_WEB_APP_URL = 'https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec'
+const GAS_WEB_APP_URL =
+  'https://script.google.com/macros/s/AKfycbw7aW2EhPOcZM38f-l9UCEemfat4eq_jXYV5E7Tw0XgX3Hk2dLotN8EU9k4lE139ZoKjg/exec'
 
-// ปรับรายชื่อแท็บเดือนให้ตรงกับใน Google Sheets ของคุณ
-const monthOptions = ref([
-  { label: 'ธันวาคม 2569 (2026-12)', value: '2026-12' },
-  { label: 'พฤศจิกายน 2569 (2026-11)', value: '2026-11' },
-  { label: 'ตุลาคม 2569 (2026-10)', value: '2026-10' },
-])
+const KNOWN_STAFF_LIST = [
+  'ตะวัน',
+  'อาร์ม',
+  'โอ๊บ',
+  'ปาล์ม',
+  'ต้น',
+  'แมน',
+  'เอ',
+  'จอม',
+  'ออฟฟิศ',
+  'นายหัว'
+]
 
-const selectedSheet = ref(monthOptions.value[0].value)
+// โหมดหน้าหลัก: 'accounting' (บัญชี) หรือ 'search' (ค้นหางาน)
+const activeTab = ref('accounting')
+
+const monthOptions = ref([])
+const selectedSheet = ref('')
 const currentSheetTitle = ref('')
 const rawRows = ref([])
 const loading = ref(false)
@@ -182,33 +453,21 @@ const loading = ref(false)
 const selectedStaff = ref(null)
 const selectedPayment = ref(null)
 const staffFilterOptions = ref([])
+const displayLimit = ref(30)
+const showAllDays = ref(false)
 
-const columns = [
-  { name: 'วันที่ทำงาน', label: 'วันที่ทำงาน', field: 'วันที่ทำงาน', sortable: true, align: 'left' },
-  { name: 'คนขับรถ', label: 'คนขับรถ', field: 'คนขับรถ', sortable: true, align: 'left' },
-  { name: 'พนักงาน', label: 'พนักงาน', field: 'พนักงาน', sortable: true, align: 'left' },
-  {
-    name: 'ชื่อลูกค้า/บริษัท',
-    label: 'ชื่อลูกค้า/บริษัท',
-    field: 'ชื่อลูกค้า/บริษัท',
-    sortable: true,
-    align: 'left',
-  },
-  { name: 'เบอร์โทร', label: 'เบอร์โทร', field: 'เบอร์โทร', align: 'left' },
-  { name: 'สถานที่', label: 'สถานที่', field: 'สถานที่', align: 'left' },
-  {
-    name: 'ประเภทบริการ',
-    label: 'ประเภทบริการ',
-    field: 'ประเภทบริการ',
-    sortable: true,
-    align: 'left',
-  },
-  { name: 'การชำระเงิน', label: 'การชำระเงิน', field: 'การชำระเงิน', sortable: true, align: 'left' },
-  { name: 'ราคา', label: 'ราคา', field: 'ราคา', sortable: true, align: 'right' },
-  { name: 'หมายเหตุ', label: 'หมายเหตุ', field: 'หมายเหตุ', align: 'left' },
-]
+// ส่วนค้นหางาน
+const searchKeyword = ref('')
+const searchDisplayLimit = ref(30)
 
-// แปลงค่าวันที่ทำงานให้เป็นข้อความมาตรฐาน เพื่อตัดวันที่ซ้ำกันได้แม่นยำ
+function extractNames(val) {
+  if (!val) return []
+  return String(val)
+    .split(/[,/]+/)
+    .map((name) => name.trim())
+    .filter((name) => name !== '' && name !== '-')
+}
+
 function normalizeDate(val) {
   if (!val) return ''
   const str = String(val).trim()
@@ -222,39 +481,59 @@ function normalizeDate(val) {
   return str
 }
 
-// แปลงยอดเงินให้เป็นตัวเลขสะอาดๆ
-function parsePrice(val) {
-  if (typeof val === 'number') return val
-  if (!val) return 0
-  const cleaned = String(val).replace(/[^0-9.-]+/g, '')
-  const num = parseFloat(cleaned)
-  return isNaN(num) ? 0 : num
+function formatDisplayDate(val) {
+  if (!val) return '-'
+  const str = String(val).trim()
+  const dateObj = new Date(str)
+  if (!isNaN(dateObj.getTime())) {
+    const d = String(dateObj.getDate()).padStart(2, '0')
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0')
+    const y = dateObj.getFullYear()
+    return `${d}/${m}/${y}`
+  }
+  return str
 }
 
-function formatCurrency(val) {
-  return parsePrice(val).toLocaleString('th-TH', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  })
+function formatShortThaiDate(isoOrStr) {
+  if (!isoOrStr) return '-'
+  const parts = String(isoOrStr).split('-')
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`
+  }
+  return formatDisplayDate(isoOrStr)
 }
 
-function getPaymentColor(method) {
+function formatTeam(row) {
+  const driver = String(row['คนขับรถ'] || '').trim()
+  const staff = String(row['พนักงาน'] || '').trim()
+  if (driver && staff) return `${driver} / ${staff}`
+  return driver || staff || '-'
+}
+
+function getPaymentBadgeClass(method) {
   const text = String(method || '').toLowerCase()
-  if (text.includes('สด') || text.includes('โอน') || text.includes('จ่ายแล้ว')) return 'positive'
-  if (text.includes('วางบิล') || text.includes('เครดิต') || text.includes('รอ')) return 'warning'
-  return 'grey-7'
+  if (text.includes('สด') || text.includes('โอน') || text.includes('จ่ายแล้ว')) {
+    return 'bg-green-1 text-green-9'
+  }
+  if (text.includes('วางบิล') || text.includes('เครดิต') || text.includes('รอ')) {
+    return 'bg-amber-1 text-amber-9'
+  }
+  return 'bg-grey-2 text-grey-8'
 }
 
-// ดึงรายชื่อคนขับรถและพนักงานทั้งหมดจากคอลัมน์ คนขับรถ และ พนักงาน
 const allStaffNames = computed(() => {
-  const nameSet = new Set()
+  const foundSet = new Set()
   rawRows.value.forEach((row) => {
-    const driver = String(row['คนขับรถ'] || '').trim()
-    const staff = String(row['พนักงาน'] || '').trim()
-    if (driver) nameSet.add(driver)
-    if (staff) nameSet.add(staff)
+    extractNames(row['คนขับรถ']).forEach((n) => foundSet.add(n))
+    extractNames(row['พนักงาน']).forEach((n) => foundSet.add(n))
   })
-  return Array.from(nameSet).sort((a, b) => a.localeCompare(b, 'th'))
+
+  const ordered = KNOWN_STAFF_LIST.filter((name) => foundSet.has(name))
+  const others = Array.from(foundSet)
+    .filter((name) => !KNOWN_STAFF_LIST.includes(name))
+    .sort((a, b) => a.localeCompare(b, 'th'))
+
+  return [...ordered, ...others]
 })
 
 const staffOptions = computed(() => {
@@ -268,7 +547,9 @@ function filterStaff(val, update) {
       return
     }
     const needle = val.toLowerCase()
-    staffFilterOptions.value = allStaffNames.value.filter((v) => v.toLowerCase().includes(needle))
+    staffFilterOptions.value = allStaffNames.value.filter((v) =>
+      v.toLowerCase().includes(needle)
+    )
   })
 }
 
@@ -281,14 +562,13 @@ const paymentOptions = computed(() => {
   return Array.from(set)
 })
 
-// กรองแถวตามชื่อคนขับรถ/พนักงาน และช่องทางชำระเงิน
 const filteredRows = computed(() => {
   return rawRows.value.filter((row) => {
     if (selectedStaff.value) {
       const target = selectedStaff.value.trim()
-      const driver = String(row['คนขับรถ'] || '').trim()
-      const staff = String(row['พนักงาน'] || '').trim()
-      if (driver !== target && staff !== target) return false
+      const drivers = extractNames(row['คนขับรถ'])
+      const staffs = extractNames(row['พนักงาน'])
+      if (!drivers.includes(target) && !staffs.includes(target)) return false
     }
     if (selectedPayment.value) {
       const pay = String(row['การชำระเงิน'] || '').trim()
@@ -298,39 +578,87 @@ const filteredRows = computed(() => {
   })
 })
 
-// รายการวันที่ลงงานแบบไม่ซ้ำวัน
-const uniqueWorkDates = computed(() => {
-  const dateSet = new Set()
+watch([selectedStaff, selectedPayment, selectedSheet], () => {
+  displayLimit.value = 30
+  showAllDays.value = false
+  searchDisplayLimit.value = 30
+})
+
+watch(searchKeyword, () => {
+  searchDisplayLimit.value = 30
+})
+
+const visibleRows = computed(() => {
+  return filteredRows.value.slice(0, displayLimit.value)
+})
+
+const jobCount = computed(() => filteredRows.value.length)
+
+const jobsByDateList = computed(() => {
+  const map = new Map()
   filteredRows.value.forEach((row) => {
-    const norm = normalizeDate(row['วันที่ทำงาน'])
-    if (norm) dateSet.add(norm)
+    const d = normalizeDate(row['วันที่ทำงาน']) || 'ไม่ระบุวันที่'
+    map.set(d, (map.get(d) || 0) + 1)
   })
-  return Array.from(dateSet).sort()
+  return Array.from(map.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([date, count]) => ({ date, count }))
 })
 
-// จำนวนวันทำงาน
-const workingDaysCount = computed(() => uniqueWorkDates.value.length)
-
-// ยอดรวมราคา
-const totalAmount = computed(() => {
-  return filteredRows.value.reduce((sum, row) => sum + parsePrice(row['ราคา']), 0)
+const visibleDaysList = computed(() => {
+  if (showAllDays.value) return jobsByDateList.value
+  return jobsByDateList.value.slice(0, 7)
 })
+
+// ค้นหาจากชื่องาน/ประเภทบริการ สถานที่ทำงาน ชื่อลูกค้า และหมายเหตุ
+const searchResults = computed(() => {
+  const kw = String(searchKeyword.value || '').trim().toLowerCase()
+  if (!kw) return rawRows.value
+
+  return rawRows.value.filter((row) => {
+    const fields = [
+      row['ประเภทบริการ'],
+      row['สถานที่'],
+      row['ชื่อลูกค้า/บริษัท'],
+      row['คนขับรถ'],
+      row['พนักงาน'],
+      row['หมายเหตุ']
+    ]
+    return fields.some((val) => String(val || '').toLowerCase().includes(kw))
+  })
+})
+
+const visibleSearchResults = computed(() => {
+  return searchResults.value.slice(0, searchDisplayLimit.value)
+})
+
+async function fetchSheetNames() {
+  loading.value = true
+  try {
+    const res = await fetch(`${GAS_WEB_APP_URL}?action=getSheets`)
+    const data = await res.json()
+    if (data.sheets && data.sheets.length > 0) {
+      monthOptions.value = data.sheets
+      selectedSheet.value = data.sheets[0]
+      await fetchSheetData()
+    }
+  } catch (err) {
+    $q.notify({
+      type: 'negative',
+      message: `โหลดรายชื่อเดือนไม่สำเร็จ: ${err.message || err}`
+    })
+    loading.value = false
+  }
+}
 
 async function fetchSheetData() {
-  if (!GAS_WEB_APP_URL || GAS_WEB_APP_URL.includes('YOUR_DEPLOYMENT_ID')) {
-    $q.notify({
-      type: 'warning',
-      message: 'กรุณาใส่ลิงก์ Web App (/exec) ของ Google Apps Script ในตัวแปร GAS_WEB_APP_URL ก่อนครับ',
-    })
-    return
-  }
-
+  if (!selectedSheet.value) return
   loading.value = true
   selectedStaff.value = null
   selectedPayment.value = null
 
   try {
-    const url = `${GAS_WEB_APP_URL}?sheet=${encodeURIComponent(selectedSheet.value)}`
+    const url = `${GAS_WEB_APP_URL}?action=getData&sheet=${encodeURIComponent(selectedSheet.value)}`
     const res = await fetch(url)
     const data = await res.json()
 
@@ -341,13 +669,13 @@ async function fetchSheetData() {
     currentSheetTitle.value = data.sheet || selectedSheet.value
     rawRows.value = (data.rows || []).map((r, idx) => ({
       ...r,
-      __index: idx,
+      __index: idx
     }))
     staffFilterOptions.value = allStaffNames.value
   } catch (err) {
     $q.notify({
       type: 'negative',
-      message: `ดึงข้อมูลไม่สำเร็จ: ${err.message || err}`,
+      message: `ดึงข้อมูลไม่สำเร็จ: ${err.message || err}`
     })
   } finally {
     loading.value = false
@@ -355,6 +683,43 @@ async function fetchSheetData() {
 }
 
 onMounted(() => {
-  fetchSheetData()
+  fetchSheetNames()
 })
 </script>
+
+<style scoped>
+.clean-card {
+  border-radius: 12px;
+  border-color: #e5e7eb;
+}
+
+.mode-btn {
+  border-radius: 10px;
+  min-height: 40px;
+}
+
+.accent-blue {
+  border-left: 4px solid #1976d2;
+}
+
+.accent-teal {
+  border-left: 4px solid #00796b;
+}
+
+.job-card {
+  border-left: 3px solid #1976d2;
+}
+
+.search-card {
+  border-left: 3px solid #00796b;
+}
+
+.q-py-2xs {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.q-gutter-y-2xs > * + * {
+  margin-top: 2px;
+}
+</style>

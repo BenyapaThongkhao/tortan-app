@@ -1,19 +1,16 @@
 const routes = [
   {
     path: '/',
-    component: () => import('@/layouts/MainLayout.vue'),
-    children: [
-      { path: '', component: () => import('@/pages/IndexPage.vue') },
-      { path: 'second', component: () => import('@/pages/SecondPage.vue') },
-    ],
+    component: () => import('../pages/AccountingPage.vue')
   },
-
-  // Always leave this as last one,
-  // but you can also remove it
+  {
+    path: '/accounting',
+    component: () => import('../pages/AccountingPage.vue')
+  },
   {
     path: '/:catchAll(.*)*',
-    component: () => import('@/pages/ErrorNotFound.vue'),
-  },
+    component: () => import('../pages/AccountingPage.vue')
+  }
 ]
 
 export default routes
