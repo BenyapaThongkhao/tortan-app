@@ -3,7 +3,7 @@
     <q-page-container>
       <q-page class="q-pa-sm q-pa-md-md bg-grey-1">
         <div class="q-mx-auto" style="max-width: 960px;">
-          <!-- แถบสลับ 2 หน้าหลักด้านบน (คล้ายแถบงานกลางวัน / งานกลางคืน) -->
+          <!-- แถบสลับ 2 หน้าหลักด้านบน -->
           <q-card flat bordered class="q-mb-md bg-white clean-card">
             <q-card-section class="q-pa-xs">
               <div class="row q-col-gutter-xs">
@@ -35,7 +35,6 @@
 
           <!-- ==================== หน้า 1: บัญชี ==================== -->
           <div v-if="activeTab === 'accounting'">
-            <!-- ส่วนหัวและตัวกรอง -->
             <q-card flat bordered class="q-mb-md bg-white clean-card">
               <q-card-section class="q-py-md">
                 <div class="row items-center justify-between q-gutter-xs">
@@ -54,9 +53,9 @@
                     color="primary"
                     icon="refresh"
                     :loading="loading"
-                    @click="fetchSheetData"
+                    @click="fetchSheetData(true)"
                   >
-                    <q-tooltip>รีเฟรชข้อมูล</q-tooltip>
+                    <q-tooltip>ดึงข้อมูลใหม่จากชีท</q-tooltip>
                   </q-btn>
                 </div>
               </q-card-section>
@@ -72,7 +71,7 @@
                     color="primary"
                     outlined
                     dense
-                    @update:model-value="fetchSheetData"
+                    @update:model-value="fetchSheetData(false)"
                   />
                 </div>
 
@@ -114,7 +113,8 @@
                       จำนวนงานทั้งหมด
                     </div>
                     <div class="text-h4 text-weight-bold text-primary q-mt-xs">
-                      {{ jobCount }} <span class="text-body2 text-weight-medium text-grey-7">งาน</span>
+                      {{ summaryStats.jobCount }}
+                      <span class="text-body2 text-weight-medium text-grey-7">งาน</span>
                     </div>
                     <div class="text-caption text-grey-7 q-mt-xs ellipsis">
                       {{ selectedStaff ? `ผู้ทำ: ${selectedStaff}` : 'ทุกทีมงาน' }}
@@ -130,7 +130,8 @@
                       วันที่ออกทำงาน
                     </div>
                     <div class="text-h4 text-weight-bold text-teal-8 q-mt-xs">
-                      {{ jobsByDateList.length }} <span class="text-body2 text-weight-medium text-grey-7">วัน</span>
+                      {{ summaryStats.daysList.length }}
+                      <span class="text-body2 text-weight-medium text-grey-7">วัน</span>
                     </div>
                     <div class="text-caption text-grey-7 q-mt-xs ellipsis">
                       {{ currentSheetTitle || '-' }}
@@ -141,18 +142,18 @@
             </div>
 
             <!-- รายละเอียดจำนวนงานรายวัน -->
-            <q-card flat bordered class="q-mb-md bg-white clean-card" v-if="jobsByDateList.length > 0">
+            <q-card flat bordered class="q-mb-md bg-white clean-card" v-if="summaryStats.daysList.length > 0">
               <q-card-section class="q-py-sm q-px-md">
                 <div class="row items-center justify-between q-mb-xs">
                   <div class="text-body2 text-grey-9">
-                    รวม <strong class="text-primary">{{ jobCount }} งาน</strong> ใน
-                    <strong class="text-teal-8">{{ jobsByDateList.length }} วัน</strong>
+                    รวม <strong class="text-primary">{{ summaryStats.jobCount }} งาน</strong> ใน
+                    <strong class="text-teal-8">{{ summaryStats.daysList.length }} วัน</strong>
                     <span class="text-grey-6">
-                      • เฉลี่ย {{ (jobCount / Math.max(jobsByDateList.length, 1)).toFixed(1) }} งาน/วัน
+                      • เฉลี่ย {{ summaryStats.avgPerDay }} งาน/วัน
                     </span>
                   </div>
                   <q-btn
-                    v-if="jobsByDateList.length > 7"
+                    v-if="summaryStats.daysList.length > 7"
                     flat
                     dense
                     no-caps
@@ -170,7 +171,7 @@
                     :key="item.date"
                     class="row items-center justify-between q-py-xs q-px-sm bg-grey-1 rounded-borders text-body2"
                   >
-                    <span class="text-grey-8">{{ formatShortThaiDate(item.date) }}</span>
+                    <span class="text-grey-8">{{ item.label }}</span>
                     <span class="text-weight-bold text-primary">{{ item.count }} งาน</span>
                   </div>
                 </div>
@@ -188,7 +189,7 @@
             </div>
 
             <!-- สถานะกำลังโหลด -->
-            <div v-if="loading" class="q-pa-lg text-center bg-white clean-card q-mb-md">
+            <div v-if="loading && rawRows.length === 0" class="q-pa-lg text-center bg-white clean-card q-mb-md">
               <q-spinner color="primary" size="2em" />
               <div class="text-caption text-grey-6 q-mt-sm">กำลังโหลดข้อมูล...</div>
             </div>
@@ -205,7 +206,7 @@
                 <q-card-section class="q-py-sm q-px-md">
                   <div class="row items-center justify-between q-mb-xs">
                     <div class="text-caption text-weight-bold text-teal-8">
-                      #{{ idx + 1 }} • {{ formatDisplayDate(row['วันที่ทำงาน']) }}
+                      #{{ idx + 1 }} • {{ row.__displayDate }}
                     </div>
                     <span
                       class="text-caption text-weight-medium q-px-sm q-py-2xs rounded-borders"
@@ -222,7 +223,7 @@
                   <div class="text-body2 text-grey-8 q-gutter-y-2xs">
                     <div>
                       <span class="text-grey-6">ทีมงาน:</span>
-                      <span class="text-weight-medium text-grey-9">{{ formatTeam(row) }}</span>
+                      <span class="text-weight-medium text-grey-9">{{ row.__team }}</span>
                     </div>
                     <div v-if="row['ประเภทบริการ']">
                       <span class="text-grey-6">บริการ:</span>
@@ -252,7 +253,7 @@
                   no-caps
                   color="primary"
                   :label="`แสดงเพิ่ม (${filteredRows.length - displayLimit} รายการ)`"
-                  @click="displayLimit += 30"
+                  @click="displayLimit += 20"
                 />
               </div>
             </div>
@@ -282,9 +283,9 @@
                     color="teal-8"
                     icon="refresh"
                     :loading="loading"
-                    @click="fetchSheetData"
+                    @click="fetchSheetData(true)"
                   >
-                    <q-tooltip>รีเฟรชข้อมูล</q-tooltip>
+                    <q-tooltip>ดึงข้อมูลใหม่จากชีท</q-tooltip>
                   </q-btn>
                 </div>
 
@@ -293,7 +294,7 @@
                     <q-input
                       v-model="searchKeyword"
                       label="พิมพ์ชื่องาน หรือ สถานที่ทำงาน..."
-                      placeholder="เช่น ท่อตัน, ล้างท่อ, ป่าตอง, กะทู้, โรงแรม..."
+                      placeholder="เช่น ท่อตัน, ล้างท่อ, ป่าตอง, กะทู้..."
                       color="teal-8"
                       outlined
                       dense
@@ -313,14 +314,13 @@
                       color="teal-8"
                       outlined
                       dense
-                      @update:model-value="fetchSheetData"
+                      @update:model-value="fetchSheetData(false)"
                     />
                   </div>
                 </div>
               </q-card-section>
             </q-card>
 
-            <!-- สรุปผลการค้นหา -->
             <div class="row items-center justify-between q-mb-xs q-px-xs">
               <div class="text-body2 text-weight-bold text-grey-9">
                 พบข้อมูล <span class="text-teal-8">{{ searchResults.length }}</span> รายการ
@@ -333,13 +333,11 @@
               </div>
             </div>
 
-            <!-- สถานะกำลังโหลด -->
-            <div v-if="loading" class="q-pa-lg text-center bg-white clean-card q-mb-md">
+            <div v-if="loading && rawRows.length === 0" class="q-pa-lg text-center bg-white clean-card q-mb-md">
               <q-spinner color="teal-8" size="2em" />
               <div class="text-caption text-grey-6 q-mt-sm">กำลังค้นหาข้อมูล...</div>
             </div>
 
-            <!-- การ์ดผลลัพธ์การค้นหา -->
             <div v-else-if="visibleSearchResults.length > 0" class="q-gutter-sm">
               <q-card
                 v-for="(row, idx) in visibleSearchResults"
@@ -351,7 +349,7 @@
                 <q-card-section class="q-py-sm q-px-md">
                   <div class="row items-center justify-between q-mb-xs">
                     <div class="text-caption text-weight-bold text-teal-8">
-                      #{{ idx + 1 }} • {{ formatDisplayDate(row['วันที่ทำงาน']) }}
+                      #{{ idx + 1 }} • {{ row.__displayDate }}
                     </div>
                     <span
                       class="text-caption text-weight-medium q-px-sm q-py-2xs rounded-borders"
@@ -376,7 +374,7 @@
                     </div>
                     <div>
                       <span class="text-grey-6">ทีมงาน:</span>
-                      <span class="text-weight-medium text-grey-9">{{ formatTeam(row) }}</span>
+                      <span class="text-weight-medium text-grey-9">{{ row.__team }}</span>
                     </div>
                     <div v-if="row['เบอร์โทร']">
                       <span class="text-grey-6">โทร:</span>
@@ -398,7 +396,7 @@
                   no-caps
                   color="teal-8"
                   :label="`แสดงเพิ่ม (${searchResults.length - searchDisplayLimit} รายการ)`"
-                  @click="searchDisplayLimit += 30"
+                  @click="searchDisplayLimit += 20"
                 />
               </div>
             </div>
@@ -441,9 +439,10 @@ const KNOWN_STAFF_LIST = [
   'นายหัว'
 ]
 
-// โหมดหน้าหลัก: 'accounting' (บัญชี) หรือ 'search' (ค้นหางาน)
-const activeTab = ref('accounting')
+const CACHE_TTL_MS = 5 * 60 * 1000
+const INITIAL_LIMIT = 20
 
+const activeTab = ref('accounting')
 const monthOptions = ref([])
 const selectedSheet = ref('')
 const currentSheetTitle = ref('')
@@ -453,12 +452,34 @@ const loading = ref(false)
 const selectedStaff = ref(null)
 const selectedPayment = ref(null)
 const staffFilterOptions = ref([])
-const displayLimit = ref(30)
+const displayLimit = ref(INITIAL_LIMIT)
 const showAllDays = ref(false)
 
-// ส่วนค้นหางาน
 const searchKeyword = ref('')
-const searchDisplayLimit = ref(30)
+const searchDisplayLimit = ref(INITIAL_LIMIT)
+
+function readCache(key) {
+  try {
+    const raw = sessionStorage.getItem(key)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (Date.now() - parsed.ts > CACHE_TTL_MS) {
+      sessionStorage.removeItem(key)
+      return null
+    }
+    return parsed.data
+  } catch {
+    return null
+  }
+}
+
+function writeCache(key, data) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data }))
+  } catch {
+    // ข้ามเมื่อหน่วยความจำเต็ม
+  }
+}
 
 function extractNames(val) {
   if (!val) return []
@@ -468,7 +489,7 @@ function extractNames(val) {
     .filter((name) => name !== '' && name !== '-')
 }
 
-function normalizeDate(val) {
+function normalizeDateKey(val) {
   if (!val) return ''
   const str = String(val).trim()
   const dateObj = new Date(str)
@@ -494,7 +515,7 @@ function formatDisplayDate(val) {
   return str
 }
 
-function formatShortThaiDate(isoOrStr) {
+function formatShortDateFromKey(isoOrStr) {
   if (!isoOrStr) return '-'
   const parts = String(isoOrStr).split('-')
   if (parts.length === 3) {
@@ -503,7 +524,7 @@ function formatShortThaiDate(isoOrStr) {
   return formatDisplayDate(isoOrStr)
 }
 
-function formatTeam(row) {
+function formatTeamText(row) {
   const driver = String(row['คนขับรถ'] || '').trim()
   const staff = String(row['พนักงาน'] || '').trim()
   if (driver && staff) return `${driver} / ${staff}`
@@ -521,11 +542,42 @@ function getPaymentBadgeClass(method) {
   return 'bg-grey-2 text-grey-8'
 }
 
+// เตรียมฟิลด์ที่ใช้ค้นหาและแสดงผลล่วงหน้าครั้งเดียวตอนโหลดชีท เพื่อลดภาระตอนเลื่อนหรือพิมพ์ค้นหา
+const indexedRows = computed(() => {
+  return rawRows.value.map((r, idx) => {
+    const drivers = extractNames(r['คนขับรถ'])
+    const staffs = extractNames(r['พนักงาน'])
+    const dateKey = normalizeDateKey(r['วันที่ทำงาน']) || 'ไม่ระบุวันที่'
+    const searchBlob = [
+      r['ประเภทบริการ'],
+      r['สถานที่'],
+      r['ชื่อลูกค้า/บริษัท'],
+      r['คนขับรถ'],
+      r['พนักงาน'],
+      r['หมายเหตุ']
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+
+    return {
+      ...r,
+      __index: idx,
+      __drivers: drivers,
+      __staffs: staffs,
+      __dateKey: dateKey,
+      __displayDate: formatDisplayDate(r['วันที่ทำงาน']),
+      __team: formatTeamText(r),
+      __searchBlob: searchBlob
+    }
+  })
+})
+
 const allStaffNames = computed(() => {
   const foundSet = new Set()
-  rawRows.value.forEach((row) => {
-    extractNames(row['คนขับรถ']).forEach((n) => foundSet.add(n))
-    extractNames(row['พนักงาน']).forEach((n) => foundSet.add(n))
+  indexedRows.value.forEach((row) => {
+    row.__drivers.forEach((n) => foundSet.add(n))
+    row.__staffs.forEach((n) => foundSet.add(n))
   })
 
   const ordered = KNOWN_STAFF_LIST.filter((name) => foundSet.has(name))
@@ -555,7 +607,7 @@ function filterStaff(val, update) {
 
 const paymentOptions = computed(() => {
   const set = new Set()
-  rawRows.value.forEach((row) => {
+  indexedRows.value.forEach((row) => {
     const pay = String(row['การชำระเงิน'] || '').trim()
     if (pay) set.add(pay)
   })
@@ -563,84 +615,92 @@ const paymentOptions = computed(() => {
 })
 
 const filteredRows = computed(() => {
-  return rawRows.value.filter((row) => {
-    if (selectedStaff.value) {
-      const target = selectedStaff.value.trim()
-      const drivers = extractNames(row['คนขับรถ'])
-      const staffs = extractNames(row['พนักงาน'])
-      if (!drivers.includes(target) && !staffs.includes(target)) return false
+  const staffTarget = selectedStaff.value ? selectedStaff.value.trim() : ''
+  const payTarget = selectedPayment.value ? selectedPayment.value.trim() : ''
+
+  if (!staffTarget && !payTarget) return indexedRows.value
+
+  return indexedRows.value.filter((row) => {
+    if (staffTarget) {
+      if (!row.__drivers.includes(staffTarget) && !row.__staffs.includes(staffTarget)) {
+        return false
+      }
     }
-    if (selectedPayment.value) {
-      const pay = String(row['การชำระเงิน'] || '').trim()
-      if (pay !== selectedPayment.value) return false
+    if (payTarget) {
+      if (String(row['การชำระเงิน'] || '').trim() !== payTarget) return false
     }
     return true
   })
 })
 
 watch([selectedStaff, selectedPayment, selectedSheet], () => {
-  displayLimit.value = 30
+  displayLimit.value = INITIAL_LIMIT
   showAllDays.value = false
-  searchDisplayLimit.value = 30
+  searchDisplayLimit.value = INITIAL_LIMIT
 })
 
 watch(searchKeyword, () => {
-  searchDisplayLimit.value = 30
+  searchDisplayLimit.value = INITIAL_LIMIT
 })
 
-const visibleRows = computed(() => {
-  return filteredRows.value.slice(0, displayLimit.value)
-})
+const visibleRows = computed(() => filteredRows.value.slice(0, displayLimit.value))
 
-const jobCount = computed(() => filteredRows.value.length)
-
-const jobsByDateList = computed(() => {
+const summaryStats = computed(() => {
+  const rows = filteredRows.value
   const map = new Map()
-  filteredRows.value.forEach((row) => {
-    const d = normalizeDate(row['วันที่ทำงาน']) || 'ไม่ระบุวันที่'
+  for (let i = 0; i < rows.length; i++) {
+    const d = rows[i].__dateKey
     map.set(d, (map.get(d) || 0) + 1)
-  })
-  return Array.from(map.entries())
+  }
+
+  const daysList = Array.from(map.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([date, count]) => ({ date, count }))
+    .map(([date, count]) => ({
+      date,
+      label: formatShortDateFromKey(date),
+      count
+    }))
+
+  const jobCount = rows.length
+  const avgPerDay = (jobCount / Math.max(daysList.length, 1)).toFixed(1)
+
+  return { jobCount, daysList, avgPerDay }
 })
 
 const visibleDaysList = computed(() => {
-  if (showAllDays.value) return jobsByDateList.value
-  return jobsByDateList.value.slice(0, 7)
+  if (showAllDays.value) return summaryStats.value.daysList
+  return summaryStats.value.daysList.slice(0, 7)
 })
 
-// ค้นหาจากชื่องาน/ประเภทบริการ สถานที่ทำงาน ชื่อลูกค้า และหมายเหตุ
 const searchResults = computed(() => {
   const kw = String(searchKeyword.value || '').trim().toLowerCase()
-  if (!kw) return rawRows.value
-
-  return rawRows.value.filter((row) => {
-    const fields = [
-      row['ประเภทบริการ'],
-      row['สถานที่'],
-      row['ชื่อลูกค้า/บริษัท'],
-      row['คนขับรถ'],
-      row['พนักงาน'],
-      row['หมายเหตุ']
-    ]
-    return fields.some((val) => String(val || '').toLowerCase().includes(kw))
-  })
+  if (!kw) return indexedRows.value
+  return indexedRows.value.filter((row) => row.__searchBlob.includes(kw))
 })
 
 const visibleSearchResults = computed(() => {
   return searchResults.value.slice(0, searchDisplayLimit.value)
 })
 
-async function fetchSheetNames() {
+async function fetchSheetNames(force = false) {
+  const cacheKey = 'gas_sheets_list'
+  const cached = !force ? readCache(cacheKey) : null
+  if (cached && cached.length > 0) {
+    monthOptions.value = cached
+    selectedSheet.value = cached[0]
+    await fetchSheetData(false)
+    return
+  }
+
   loading.value = true
   try {
     const res = await fetch(`${GAS_WEB_APP_URL}?action=getSheets`)
     const data = await res.json()
     if (data.sheets && data.sheets.length > 0) {
       monthOptions.value = data.sheets
+      writeCache(cacheKey, data.sheets)
       selectedSheet.value = data.sheets[0]
-      await fetchSheetData()
+      await fetchSheetData(force)
     }
   } catch (err) {
     $q.notify({
@@ -651,14 +711,25 @@ async function fetchSheetNames() {
   }
 }
 
-async function fetchSheetData() {
+async function fetchSheetData(force = false) {
   if (!selectedSheet.value) return
-  loading.value = true
+  const sheetName = selectedSheet.value
+  const cacheKey = `gas_sheet_data_${sheetName}`
+
   selectedStaff.value = null
   selectedPayment.value = null
 
+  const cached = !force ? readCache(cacheKey) : null
+  if (cached) {
+    currentSheetTitle.value = cached.sheet || sheetName
+    rawRows.value = cached.rows || []
+    staffFilterOptions.value = allStaffNames.value
+    return
+  }
+
+  loading.value = true
   try {
-    const url = `${GAS_WEB_APP_URL}?action=getData&sheet=${encodeURIComponent(selectedSheet.value)}`
+    const url = `${GAS_WEB_APP_URL}?action=getData&sheet=${encodeURIComponent(sheetName)}`
     const res = await fetch(url)
     const data = await res.json()
 
@@ -666,12 +737,10 @@ async function fetchSheetData() {
       throw new Error(data.error)
     }
 
-    currentSheetTitle.value = data.sheet || selectedSheet.value
-    rawRows.value = (data.rows || []).map((r, idx) => ({
-      ...r,
-      __index: idx
-    }))
+    currentSheetTitle.value = data.sheet || sheetName
+    rawRows.value = data.rows || []
     staffFilterOptions.value = allStaffNames.value
+    writeCache(cacheKey, { sheet: currentSheetTitle.value, rows: rawRows.value })
   } catch (err) {
     $q.notify({
       type: 'negative',
@@ -683,7 +752,7 @@ async function fetchSheetData() {
 }
 
 onMounted(() => {
-  fetchSheetNames()
+  fetchSheetNames(false)
 })
 </script>
 
